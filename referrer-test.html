@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Referrer Test</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:;">
+  <meta name="referrer" content="origin">
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 2rem;
+      line-height: 1.5;
+      max-width: 60ch;
+    }
+    code {
+      background: #f0f0f0;
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+      display: inline-block;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 0.5rem 1rem;
+    }
+    dt {
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <h1>document.referrer</h1>
+  <p>Die Werte werden unmittelbar nach Laden dieser Seite ermittelt.</p>
+
+  <dl>
+    <dt>document.referrer</dt>
+    <dd><code id="referrer-value"></code></dd>
+    <dt>Origin stimmt?</dt>
+    <dd><span id="origin-status"></span></dd>
+    <dt>Quelle des Getters</dt>
+    <dd><code id="descriptor-source"></code></dd>
+    <dt>Letztes Update</dt>
+    <dd><span id="last-update"></span></dd>
+  </dl>
+
+  <pre id="descriptor-json"></pre>
+
+  <script>
+    const refValueEl = document.getElementById('referrer-value');
+    const originStatusEl = document.getElementById('origin-status');
+    const sourceEl = document.getElementById('descriptor-source');
+    const descriptorEl = document.getElementById('descriptor-json');
+    const lastUpdateEl = document.getElementById('last-update');
+
+    const descriptorLabels = new Map([
+      [document, 'document (Eigenes Property)'],
+      [Object.getPrototypeOf(document), 'document.__proto__'],
+      [typeof Document === 'function' ? Document.prototype : undefined, 'Document.prototype'],
+      [typeof HTMLDocument === 'function' ? HTMLDocument.prototype : undefined, 'HTMLDocument.prototype'],
+    ]);
+
+    const replacer = (key, value) => {
+      if (typeof value === 'function') {
+        return `[Function ${value.name || 'anonymous'}]`;
+      }
+      return value;
+    };
+
+    const readDescriptorChain = () => {
+      return Array.from(descriptorLabels.entries())
+        .filter(([target]) => Boolean(target))
+        .map(([target, label]) => ({
+          label,
+          descriptor: Object.getOwnPropertyDescriptor(target, 'referrer'),
+        }));
+    };
+
+    const pickActiveDescriptor = (chain) => chain.find(({ descriptor }) => Boolean(descriptor)) || null;
+
+    const updateDisplay = () => {
+      const ref = document.referrer;
+
+      let sameOrigin = false;
+      try {
+        sameOrigin = Boolean(ref) && new URL(ref).origin === location.origin;
+      } catch (error) {
+        console.info('Konnte document.referrer nicht parsen:', error);
+      }
+
+      const chain = readDescriptorChain();
+      const active = pickActiveDescriptor(chain);
+      const sourceLabel = active ? active.label : 'unbekannt';
+      const descriptorText = active
+        ? JSON.stringify(active.descriptor, replacer, 2)
+        : 'Kein Descriptor verfügbar.';
+
+      refValueEl.textContent = ref || '(leer)';
+      originStatusEl.textContent = sameOrigin
+        ? 'document.referrer zeigt auf diesen Origin.'
+        : 'document.referrer zeigt NICHT auf diesen Origin.';
+      sourceEl.textContent = sourceLabel;
+      descriptorEl.textContent = descriptorText;
+      lastUpdateEl.textContent = new Date().toLocaleTimeString();
+    };
+
+    updateDisplay();
+    const intervalId = setInterval(updateDisplay, 250);
+    setTimeout(() => clearInterval(intervalId), 2000);
+    document.addEventListener('visibilitychange', updateDisplay, true);
+    window.addEventListener('pageshow', updateDisplay, true);
+  </script>
+</body>
+</html>
